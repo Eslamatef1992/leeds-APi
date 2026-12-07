@@ -182,7 +182,7 @@ router.delete('/messages/:id', asyncH(async (req, res) => {
 
 // ---------- Settings ----------
 // About and Contact page content can only be changed by a super admin.
-const SUPER_KEYS = /^(about_|contact_|opening_hours|map_)/;
+const SUPER_KEYS = /^(about_|contact_|opening_hours|map_|hero_)/;
 router.put('/settings', asyncH(async (req, res, next) => {
   let entries = Object.entries(req.body || {}).filter(([k]) => /^[a-z0-9_]{1,80}$/.test(k));
   if (entries.some(([k]) => SUPER_KEYS.test(k))) {

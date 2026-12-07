@@ -1,5 +1,6 @@
 // Default About and Contact page texts (used until a super admin edits them)
 module.exports = {
+  hero_mode: 'default', hero_overlay: '40',
   contact_eyebrow: 'Contact', contact_eyebrow_ar: 'تواصل معنا',
   contact_title: 'Let’s talk surfaces', contact_title_ar: 'لنتحدث عن الأسطح',
   contact_lead: 'Ask for prices, samples or technical advice. We usually reply within one working day.',

@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const dir = path.resolve(process.env.UPLOAD_DIR || 'uploads');
 fs.mkdirSync(dir, { recursive: true });
 
-const ALLOWED = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.pdf', '.zip', '.dwg', '.glb']);
+const ALLOWED = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.pdf', '.zip', '.dwg', '.glb', '.mp4', '.webm']);
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, dir),
