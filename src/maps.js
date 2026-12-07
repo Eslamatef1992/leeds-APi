@@ -38,7 +38,7 @@ function queryFrom(u) {
 }
 
 async function normalizeMap(input, fallbackAddress) {
-  let raw = String(input || '').trim();
+  let raw = String(input || '').trim().replace(/&amp;/g, '&').replace(/[?&]g_st=[^&#]*/, '');
   if (!raw) return { map_embed: '', map_directions: '' };
   const iframe = raw.match(/<iframe[^>]+src=["']([^"']+)["']/i);
   if (iframe) raw = iframe[1].replace(/&amp;/g, '&');
@@ -48,20 +48,22 @@ async function normalizeMap(input, fallbackAddress) {
     return { map_embed: `https://www.google.com/maps?q=${q}&z=16&output=embed`, map_directions: `https://www.google.com/maps/dir/?api=1&destination=${q}` };
   }
   let url = raw;
-  try { if (SHORT.test(url)) url = await expand(url); } catch { /* keep the short link for directions */ }
+  let resolved = '';
+  try { if (SHORT.test(url)) { url = await expand(url); resolved = url; } } catch (e) { resolved = `error: ${e.message}`; }
   if (/google\.[a-z.]+\/maps\/embed/i.test(url)) {
     const pb = url.match(/!2d(-?\d+\.\d+)!3d(-?\d+\.\d+)/); // embed links carry the pin as !2d<lng>!3d<lat>
     const dir = SHORT.test(raw) ? raw : pb ? `https://www.google.com/maps/dir/?api=1&destination=${pb[2]},${pb[1]}` : '';
-    return { map_embed: url, map_directions: dir };
+    return { map_embed: url, map_directions: dir, map_resolved: resolved };
   }
   let q = null;
   try { q = queryFrom(url); } catch { q = null; }
   if (!q && fallbackAddress) q = fallbackAddress; // link could not be read: show the showroom address instead
-  if (!q) return { map_embed: '', map_directions: raw };
+  if (!q) return { map_embed: '', map_directions: raw, map_resolved: resolved };
   const enc = encodeURIComponent(q);
   return {
     map_embed: `https://www.google.com/maps?q=${enc}&z=16&output=embed`,
     map_directions: SHORT.test(raw) ? raw : `https://www.google.com/maps/dir/?api=1&destination=${enc}`,
+    map_resolved: resolved,
   };
 }
 
