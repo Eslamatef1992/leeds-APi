@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
   factory VARCHAR(120) NULL,
   reference_code VARCHAR(60) NULL,
   description TEXT NULL,
+  description_ar TEXT NULL,
   cover_image VARCHAR(500) NULL,
   featured TINYINT(1) NOT NULL DEFAULT 0,
   status ENUM('published','draft') NOT NULL DEFAULT 'published',
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS product_images (
 CREATE TABLE IF NOT EXISTS downloads (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   title VARCHAR(190) NOT NULL,
+  title_ar VARCHAR(190) NULL,
   category ENUM('catalogue','technical','certificate','installation','other') NOT NULL DEFAULT 'catalogue',
   file_url VARCHAR(500) NOT NULL,
   cover_image VARCHAR(500) NULL,

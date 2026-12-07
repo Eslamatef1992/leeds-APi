@@ -5,7 +5,7 @@ const { asyncH, httpError } = require('../utils');
 
 // Fields safe to expose publicly (factory / reference code stay internal)
 const PUBLIC_COLS = `p.id, p.code, p.model, p.slug, p.size, p.color, p.finish, p.body_type, p.cut,
-  p.effect, p.thickness, p.roughness, p.faces, p.description, p.cover_image, p.featured, p.sort_order`;
+  p.effect, p.thickness, p.roughness, p.faces, p.description, p.description_ar, p.cover_image, p.featured, p.sort_order`;
 
 const FILTERS = ['size', 'color', 'finish', 'body_type', 'cut', 'effect', 'roughness', 'model'];
 
@@ -14,8 +14,8 @@ function buildWhere(q) {
   const params = [];
   if (q.search) {
     const term = `%${String(q.search).trim()}%`;
-    where.push('(p.model LIKE ? OR p.code LIKE ? OR p.color LIKE ? OR p.effect LIKE ? OR p.size LIKE ? OR p.description LIKE ?)');
-    params.push(term, term, term, term, term, term);
+    where.push('(p.model LIKE ? OR p.code LIKE ? OR p.color LIKE ? OR p.effect LIKE ? OR p.size LIKE ? OR p.description LIKE ? OR p.description_ar LIKE ?)');
+    params.push(term, term, term, term, term, term, term);
   }
   for (const f of FILTERS) {
     if (q[f]) {
@@ -75,7 +75,7 @@ router.get('/:slug', asyncH(async (req, res) => {
   const [images] = await db.query(
     'SELECT id, url, kind FROM product_images WHERE product_id = ? ORDER BY sort_order, id', [product.id]);
   const [downloads] = await db.query(
-    'SELECT id, title, category, file_url FROM downloads WHERE product_id = ? ORDER BY sort_order, id', [product.id]);
+    'SELECT id, title, title_ar, category, file_url FROM downloads WHERE product_id = ? ORDER BY sort_order, id', [product.id]);
   // Other sizes / colours of the same series
   const [variants] = await db.query(
     `SELECT ${PUBLIC_COLS} FROM products p WHERE p.model = ? AND p.id <> ? AND p.status='published' ORDER BY p.size, p.color`,

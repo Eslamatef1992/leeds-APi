@@ -6,7 +6,7 @@ const upload = require('../middleware/upload');
 const { asyncH, httpError, productSlug } = require('../utils');
 
 const PRODUCT_FIELDS = ['code', 'model', 'size', 'color', 'finish', 'body_type', 'cut', 'effect', 'thickness',
-  'roughness', 'faces', 'factory', 'reference_code', 'description', 'cover_image', 'featured', 'status', 'sort_order'];
+  'roughness', 'faces', 'factory', 'reference_code', 'description', 'description_ar', 'cover_image', 'featured', 'status', 'sort_order'];
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k] === '' ? null : obj[k]]));
 
@@ -86,7 +86,7 @@ router.delete('/products/:id/images/:imageId', asyncH(async (req, res) => {
 }));
 
 // ---------- Downloads ----------
-const DL_FIELDS = ['title', 'category', 'file_url', 'cover_image', 'product_id', 'sort_order'];
+const DL_FIELDS = ['title', 'title_ar', 'category', 'file_url', 'cover_image', 'product_id', 'sort_order'];
 
 router.get('/downloads', asyncH(async (req, res) => {
   const [rows] = await db.query(

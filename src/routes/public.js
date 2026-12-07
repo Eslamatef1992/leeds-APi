@@ -9,7 +9,7 @@ router.get('/downloads', asyncH(async (req, res) => {
   let where = '1=1';
   if (req.query.category) { where += ' AND d.category = ?'; params.push(req.query.category); }
   const [rows] = await db.query(
-    `SELECT d.id, d.title, d.category, d.file_url, d.cover_image, d.product_id,
+    `SELECT d.id, d.title, d.title_ar, d.category, d.file_url, d.cover_image, d.product_id,
             p.slug AS product_slug, p.model AS product_model
      FROM downloads d LEFT JOIN products p ON p.id = d.product_id
      WHERE ${where} ORDER BY d.sort_order, d.id DESC`, params);
