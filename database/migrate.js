@@ -11,6 +11,12 @@ const mysql = require('mysql2/promise');
     ['products', 'description_ar', 'TEXT NULL AFTER description'],
     ['downloads', 'title_ar', 'VARCHAR(190) NULL AFTER title'],
     ['products', 'color_family', 'VARCHAR(40) NULL AFTER color'],
+    ['products', 'pack_unit', 'VARCHAR(20) NULL'],
+    ['products', 'box_pieces', 'INT NULL'],
+    ['products', 'box_m2', 'DECIMAL(10,3) NULL'],
+    ['products', 'box_weight', 'DECIMAL(10,2) NULL'],
+    ['products', 'pallet_boxes', 'INT NULL'],
+    ['products', 'pallet_weight', 'DECIMAL(10,2) NULL'],
     ['admins', 'role', "VARCHAR(20) NOT NULL DEFAULT 'editor' AFTER password_hash"],
   ];
   for (const [table, col, def] of ADD) {
