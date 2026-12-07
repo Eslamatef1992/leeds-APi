@@ -7,6 +7,7 @@ const { asyncH, httpError, productSlug } = require('../utils');
 const { familyOf } = require('../colors');
 const { requireSuper } = require('../middleware/auth');
 const { TYPES } = require('../attributes');
+const { normalizeMap } = require('../maps');
 
 /** Colour family for a shade: from the colour list first, then the built-in map. */
 async function familyFor(color) {
@@ -181,7 +182,7 @@ router.delete('/messages/:id', asyncH(async (req, res) => {
 
 // ---------- Settings ----------
 // About and Contact page content can only be changed by a super admin.
-const SUPER_KEYS = /^(about_|contact_|opening_hours|map_embed_url)/;
+const SUPER_KEYS = /^(about_|contact_|opening_hours|map_)/;
 router.put('/settings', asyncH(async (req, res, next) => {
   let entries = Object.entries(req.body || {}).filter(([k]) => /^[a-z0-9_]{1,80}$/.test(k));
   if (entries.some(([k]) => SUPER_KEYS.test(k))) {
@@ -192,6 +193,17 @@ router.put('/settings', asyncH(async (req, res, next) => {
       const now = Object.fromEntries(cur.map((r) => [r.key, r.value]));
       if (entries.some(([k, v]) => SUPER_KEYS.test(k) && String(v ?? '') !== String(now[k] ?? ''))) throw httpError(403, 'Only a super admin can edit the About and Contact pages');
       entries = entries.filter(([k]) => !SUPER_KEYS.test(k));
+    }
+  }
+  // A Google Maps link (any format) becomes an embeddable map and a directions link
+  const mapIn = entries.find(([k]) => k === 'map_embed_url');
+  if (mapIn) {
+    const [[prev]] = await db.query("SELECT `value` FROM settings WHERE `key` = 'map_embed_url'");
+    const [[have]] = await db.query("SELECT `value` FROM settings WHERE `key` = 'map_embed'");
+    if (String(mapIn[1] ?? '') !== String(prev?.value ?? '') || !have) {
+      const m = await normalizeMap(mapIn[1]);
+      entries = entries.filter(([k]) => k !== 'map_embed' && k !== 'map_directions');
+      entries.push(['map_embed', m.map_embed], ['map_directions', m.map_directions]);
     }
   }
   for (const [k, v] of entries) {

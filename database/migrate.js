@@ -36,6 +36,14 @@ const mysql = require('mysql2/promise');
   for (const [k, v] of Object.entries(require('../src/aboutDefaults'))) {
     await conn.query('INSERT IGNORE INTO settings (`key`, `value`) VALUES (?, ?)', [k, v]);
   }
+  // Build the embeddable map from a Google Maps link saved before links were converted
+  const [[mapIn]] = await conn.query("SELECT `value` FROM settings WHERE `key` = 'map_embed_url'");
+  const [[mapOut]] = await conn.query("SELECT `value` FROM settings WHERE `key` = 'map_embed'");
+  if (mapIn && mapIn.value && !mapOut) {
+    const m = await require('../src/maps').normalizeMap(mapIn.value);
+    for (const [k, v] of Object.entries(m)) await conn.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)', [k, v]);
+    console.log('Google Maps link converted for the website.');
+  }
   const added = await require('../src/attributes').seedFromProducts(conn);
   if (added) console.log(`Added ${added} dropdown values from existing products.`);
   console.log('Schema applied.');
