@@ -39,7 +39,8 @@ router.get('/products', asyncH(async (req, res) => {
     params.push(t, t, t, t, t);
   }
   if (req.query.status) { where += ' AND status = ?'; params.push(req.query.status); }
-  const [rows] = await db.query(`SELECT * FROM products WHERE ${where} ORDER BY model, color, size`, params);
+  const [rows] = await db.query(`SELECT p.*, (SELECT COUNT(*) FROM product_images i WHERE i.product_id = p.id) AS image_count
+    FROM products p WHERE ${where} ORDER BY model, color, size`, params);
   res.json(rows);
 }));
 
@@ -75,16 +76,56 @@ router.delete('/products/:id', asyncH(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* Images: several can be added at once; the cover (3D texture / card photo) is one of them. */
 router.post('/products/:id/images', asyncH(async (req, res) => {
-  const { url, kind = 'gallery', sort_order = 0 } = req.body || {};
-  if (!url) throw httpError(400, 'url is required');
-  const [r] = await db.query('INSERT INTO product_images (product_id, url, kind, sort_order) VALUES (?,?,?,?)',
-    [req.params.id, url, kind, sort_order]);
-  res.status(201).json({ id: r.insertId });
+  const body = req.body || {};
+  const items = Array.isArray(body.items) ? body.items : [{ url: body.url, kind: body.kind }];
+  if (!items.length || items.some((i) => !i || !i.url)) throw httpError(400, 'url is required');
+  const id = req.params.id;
+  const [[prod]] = await db.query('SELECT cover_image FROM products WHERE id = ?', [id]);
+  if (!prod) throw httpError(404, 'Product not found');
+  const [[{ next }]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM product_images WHERE product_id = ?', [id]);
+  const ids = [];
+  for (const [n, it] of items.entries()) {
+    const kind = it.kind === 'ambience' ? 'ambience' : 'gallery';
+    const [r] = await db.query('INSERT INTO product_images (product_id, url, kind, sort_order) VALUES (?,?,?,?)', [id, it.url, kind, next + n]);
+    ids.push(r.insertId);
+  }
+  const first = items.find((i) => i.kind !== 'ambience');
+  if (!prod.cover_image && first) await db.query('UPDATE products SET cover_image = ? WHERE id = ?', [first.url, id]);
+  res.status(201).json({ ids });
+}));
+
+router.put('/products/:id/images/order', asyncH(async (req, res) => {
+  const ids = (req.body && req.body.ids) || [];
+  for (const [n, imageId] of ids.entries()) {
+    await db.query('UPDATE product_images SET sort_order = ? WHERE id = ? AND product_id = ?', [n + 1, imageId, req.params.id]);
+  }
+  res.json({ ok: true });
+}));
+
+router.patch('/products/:id/images/:imageId', asyncH(async (req, res) => {
+  const kind = req.body && req.body.kind === 'ambience' ? 'ambience' : 'gallery';
+  await db.query('UPDATE product_images SET kind = ? WHERE id = ? AND product_id = ?', [kind, req.params.imageId, req.params.id]);
+  res.json({ ok: true });
+}));
+
+router.put('/products/:id/cover', asyncH(async (req, res) => {
+  await db.query('UPDATE products SET cover_image = ? WHERE id = ?', [(req.body && req.body.url) || null, req.params.id]);
+  res.json({ ok: true });
 }));
 
 router.delete('/products/:id/images/:imageId', asyncH(async (req, res) => {
-  await db.query('DELETE FROM product_images WHERE id = ? AND product_id = ?', [req.params.imageId, req.params.id]);
+  const id = req.params.id;
+  const [[img]] = await db.query('SELECT url FROM product_images WHERE id = ? AND product_id = ?', [req.params.imageId, id]);
+  await db.query('DELETE FROM product_images WHERE id = ? AND product_id = ?', [req.params.imageId, id]);
+  if (img) {
+    const [[prod]] = await db.query('SELECT cover_image FROM products WHERE id = ?', [id]);
+    if (prod && prod.cover_image === img.url) {
+      const [[nextImg]] = await db.query("SELECT url FROM product_images WHERE product_id = ? AND kind = 'gallery' ORDER BY sort_order, id LIMIT 1", [id]);
+      await db.query('UPDATE products SET cover_image = ? WHERE id = ?', [nextImg ? nextImg.url : null, id]);
+    }
+  }
   res.json({ ok: true });
 }));
 
