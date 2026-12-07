@@ -69,11 +69,13 @@ async function normalizeMap(input, fallbackAddress) {
 async function syncMap(db) {
   const [rows] = await db.query("SELECT `key`, `value` FROM settings WHERE `key` IN ('map_embed_url', 'map_source', 'contact_address')");
   const s = Object.fromEntries(rows.map((r) => [r.key, r.value || '']));
-  const link = s.map_embed_url || '';
-  if (link === (s.map_source || '') && link !== '') return false;
-  if (!link && !s.map_source) return false;
-  const m = link ? await normalizeMap(link, s.contact_address) : { map_embed: '', map_directions: '' };
-  for (const [k, v] of Object.entries({ ...m, map_source: link })) {
+  const link = (s.map_embed_url || '').trim();
+  const address = (s.contact_address || '').trim();
+  // The map link wins; with no link, the showroom address is placed on the map.
+  const source = link || (address ? `address:${address}` : '');
+  if (source === (s.map_source || '')) return false;
+  const m = link ? await normalizeMap(link, address) : address ? await normalizeMap(address.replace(/\s*\n\s*/g, ', ')) : { map_embed: '', map_directions: '' };
+  for (const [k, v] of Object.entries({ ...m, map_source: source })) {
     await db.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)', [k, v]);
   }
   return true;
