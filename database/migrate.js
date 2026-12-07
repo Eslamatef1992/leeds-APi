@@ -11,6 +11,8 @@ const mysql = require('mysql2/promise');
     ['products', 'description_ar', 'TEXT NULL AFTER description'],
     ['downloads', 'title_ar', 'VARCHAR(190) NULL AFTER title'],
     ['products', 'color_family', 'VARCHAR(40) NULL AFTER color'],
+    ['products', 'image_3d', 'VARCHAR(500) NULL'],
+    ['products', 'image_floor', 'VARCHAR(500) NULL'],
     ['products', 'pack_unit', 'VARCHAR(20) NULL'],
     ['products', 'box_pieces', 'INT NULL'],
     ['products', 'box_m2', 'DECIMAL(10,3) NULL'],

@@ -6,7 +6,7 @@ const { asyncH, httpError } = require('../utils');
 // Fields safe to expose publicly (factory / reference code stay internal)
 const PUBLIC_COLS = `p.id, p.code, p.model, p.slug, p.size, p.color, p.color_family, p.finish, p.body_type, p.cut,
   p.effect, p.thickness, p.roughness, p.faces, p.description, p.description_ar, p.cover_image, p.featured, p.sort_order,
-  p.pack_unit, p.box_pieces, p.box_m2, p.box_weight, p.pallet_boxes, p.pallet_weight`;
+  p.image_3d, p.image_floor, p.pack_unit, p.box_pieces, p.box_m2, p.box_weight, p.pallet_boxes, p.pallet_weight`;
 
 const FILTERS = ['size', 'color', 'finish', 'body_type', 'cut', 'effect', 'roughness', 'model'];
 
