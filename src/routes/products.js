@@ -4,7 +4,7 @@ const db = require('../db');
 const { asyncH, httpError } = require('../utils');
 
 // Fields safe to expose publicly (factory / reference code stay internal)
-const PUBLIC_COLS = `p.id, p.code, p.model, p.slug, p.size, p.color, p.finish, p.body_type, p.cut,
+const PUBLIC_COLS = `p.id, p.code, p.model, p.slug, p.size, p.color, p.color_family, p.finish, p.body_type, p.cut,
   p.effect, p.thickness, p.roughness, p.faces, p.description, p.description_ar, p.cover_image, p.featured, p.sort_order`;
 
 const FILTERS = ['size', 'color', 'finish', 'body_type', 'cut', 'effect', 'roughness', 'model'];
@@ -17,7 +17,17 @@ function buildWhere(q) {
     where.push('(p.model LIKE ? OR p.code LIKE ? OR p.color LIKE ? OR p.effect LIKE ? OR p.size LIKE ? OR p.description LIKE ? OR p.description_ar LIKE ?)');
     params.push(term, term, term, term, term, term, term);
   }
+  // Colour: a family (e.g. BEIGE) or individual shades; either matches (OR)
+  const fams = String(q.color_family || '').split(',').map((v) => v.trim()).filter(Boolean);
+  const shades = String(q.color || '').split(',').map((v) => v.trim()).filter(Boolean);
+  if (fams.length || shades.length) {
+    const parts = [];
+    if (fams.length) { parts.push(`p.color_family IN (${fams.map(() => '?').join(',')})`); params.push(...fams); }
+    if (shades.length) { parts.push(`p.color IN (${shades.map(() => '?').join(',')})`); params.push(...shades); }
+    where.push(`(${parts.join(' OR ')})`);
+  }
   for (const f of FILTERS) {
+    if (f === 'color') continue;
     if (q[f]) {
       const values = String(q[f]).split(',').map((v) => v.trim()).filter(Boolean);
       if (values.length) {
@@ -63,6 +73,18 @@ router.get('/filters', asyncH(async (req, res) => {
     );
     out[f] = rows;
   }
+  // Colour families with their shades
+  const [fam] = await db.query(
+    `SELECT COALESCE(color_family, color) family, color, COUNT(*) count FROM products p
+     WHERE p.status='published' AND color IS NOT NULL AND color <> ''
+     GROUP BY family, color ORDER BY family, color`);
+  const groups = {};
+  for (const r of fam) {
+    groups[r.family] = groups[r.family] || { value: r.family, count: 0, shades: [] };
+    groups[r.family].count += r.count;
+    groups[r.family].shades.push({ value: r.color, count: r.count });
+  }
+  out.color_family = Object.values(groups);
   res.json(out);
 }));
 

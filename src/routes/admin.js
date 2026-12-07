@@ -4,8 +4,9 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const upload = require('../middleware/upload');
 const { asyncH, httpError, productSlug } = require('../utils');
+const { familyOf } = require('../colors');
 
-const PRODUCT_FIELDS = ['code', 'model', 'size', 'color', 'finish', 'body_type', 'cut', 'effect', 'thickness',
+const PRODUCT_FIELDS = ['code', 'model', 'size', 'color', 'color_family', 'finish', 'body_type', 'cut', 'effect', 'thickness',
   'roughness', 'faces', 'factory', 'reference_code', 'description', 'description_ar', 'cover_image', 'featured', 'status', 'sort_order'];
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k] === '' ? null : obj[k]]));
@@ -54,6 +55,7 @@ router.post('/products', asyncH(async (req, res) => {
   const data = pick(req.body || {}, PRODUCT_FIELDS);
   if (!data.code || !data.model) throw httpError(400, 'Code and model are required');
   data.slug = productSlug(data);
+  if (!data.color_family) data.color_family = familyOf(data.color);
   const [r] = await db.query('INSERT INTO products SET ?', [data]);
   res.status(201).json({ id: r.insertId, slug: data.slug });
 }));
@@ -63,6 +65,7 @@ router.put('/products/:id', asyncH(async (req, res) => {
   const [[current]] = await db.query('SELECT * FROM products WHERE id = ?', [req.params.id]);
   if (!current) throw httpError(404, 'Product not found');
   data.slug = productSlug({ ...current, ...data });
+  if (data.color_family === null || (data.color && !current.color_family && data.color_family === undefined)) data.color_family = familyOf(data.color || current.color);
   await db.query('UPDATE products SET ? WHERE id = ?', [data, req.params.id]);
   res.json({ ok: true, slug: data.slug });
 }));

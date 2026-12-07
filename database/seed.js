@@ -42,6 +42,7 @@ const SETTINGS = {
   for (const r of rows) {
     const p = Object.fromEntries(COLS.map((c, i) => [c, r[i] === '' ? null : r[i]]));
     p.slug = productSlug(p);
+    p.color_family = require('../src/colors').familyOf(p.color);
     p.featured = ['319', '318', '313', '322', '311', '293'].includes(p.code) ? 1 : 0;
     const [res] = await db.query('INSERT IGNORE INTO products SET ?', [p]);
     n += res.affectedRows;

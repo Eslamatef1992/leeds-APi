@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS products (
   slug VARCHAR(190) NOT NULL UNIQUE,
   size VARCHAR(40) NULL,
   color VARCHAR(60) NULL,
+  color_family VARCHAR(40) NULL,
   finish VARCHAR(40) NULL,
   body_type VARCHAR(60) NULL,
   cut VARCHAR(40) NULL,
