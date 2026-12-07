@@ -30,11 +30,12 @@ function buildWhere(q) {
   return { sql: where.join(' AND '), params };
 }
 
+// Default: product names A to Z (series, then colour, then size)
 const SORTS = {
   newest: 'p.created_at DESC, p.id DESC',
   code: 'CAST(p.code AS UNSIGNED) DESC',
-  model: 'p.model ASC, p.size ASC',
-  default: 'p.sort_order ASC, CAST(p.code AS UNSIGNED) DESC',
+  model_desc: 'p.model DESC, p.color DESC, p.size DESC',
+  default: 'p.model ASC, p.color ASC, p.size ASC',
 };
 
 router.get('/', asyncH(async (req, res) => {
@@ -78,10 +79,10 @@ router.get('/:slug', asyncH(async (req, res) => {
     'SELECT id, title, title_ar, category, file_url FROM downloads WHERE product_id = ? ORDER BY sort_order, id', [product.id]);
   // Other sizes / colours of the same series
   const [variants] = await db.query(
-    `SELECT ${PUBLIC_COLS} FROM products p WHERE p.model = ? AND p.id <> ? AND p.status='published' ORDER BY p.size, p.color`,
+    `SELECT ${PUBLIC_COLS} FROM products p WHERE p.model = ? AND p.id <> ? AND p.status='published' ORDER BY p.color, p.size`,
     [product.model, product.id]);
   const [related] = await db.query(
-    `SELECT ${PUBLIC_COLS} FROM products p WHERE p.effect = ? AND p.model <> ? AND p.status='published' ORDER BY RAND() LIMIT 4`,
+    `SELECT ${PUBLIC_COLS} FROM products p WHERE p.effect = ? AND p.model <> ? AND p.status='published' ORDER BY p.model, p.color, p.size LIMIT 4`,
     [product.effect, product.model]);
 
   res.json({ ...product, images, downloads, variants, related });

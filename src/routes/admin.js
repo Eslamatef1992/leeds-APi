@@ -38,7 +38,7 @@ router.get('/products', asyncH(async (req, res) => {
     params.push(t, t, t, t, t);
   }
   if (req.query.status) { where += ' AND status = ?'; params.push(req.query.status); }
-  const [rows] = await db.query(`SELECT * FROM products WHERE ${where} ORDER BY CAST(code AS UNSIGNED) DESC`, params);
+  const [rows] = await db.query(`SELECT * FROM products WHERE ${where} ORDER BY model, color, size`, params);
   res.json(rows);
 }));
 
