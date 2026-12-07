@@ -7,7 +7,7 @@ const { asyncH, httpError, productSlug } = require('../utils');
 const { familyOf } = require('../colors');
 const { requireSuper } = require('../middleware/auth');
 const { TYPES } = require('../attributes');
-const { normalizeMap } = require('../maps');
+const { syncMap } = require('../maps');
 
 /** Colour family for a shade: from the colour list first, then the built-in map. */
 async function familyFor(color) {
@@ -195,21 +195,13 @@ router.put('/settings', asyncH(async (req, res, next) => {
       entries = entries.filter(([k]) => !SUPER_KEYS.test(k));
     }
   }
-  // A Google Maps link (any format) becomes an embeddable map and a directions link
-  const mapIn = entries.find(([k]) => k === 'map_embed_url');
-  if (mapIn) {
-    const [[prev]] = await db.query("SELECT `value` FROM settings WHERE `key` = 'map_embed_url'");
-    const [[have]] = await db.query("SELECT `value` FROM settings WHERE `key` = 'map_embed'");
-    if (String(mapIn[1] ?? '') !== String(prev?.value ?? '') || !have) {
-      const m = await normalizeMap(mapIn[1]);
-      entries = entries.filter(([k]) => k !== 'map_embed' && k !== 'map_directions');
-      entries.push(['map_embed', m.map_embed], ['map_directions', m.map_directions]);
-    }
-  }
+  entries = entries.filter(([k]) => !['map_embed', 'map_directions', 'map_source'].includes(k)); // computed, never sent
   for (const [k, v] of entries) {
     await db.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)',
       [k, v == null ? null : String(v)]);
   }
+  // A Google Maps link (any format) becomes an embeddable map and a directions link
+  try { await syncMap(db); } catch (err) { console.error('map', err.message); }
   res.json({ ok: true });
 }));
 

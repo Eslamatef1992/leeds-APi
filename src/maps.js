@@ -14,6 +14,11 @@ async function expand(url) {
     if (cont) current = cont;
     if (!SHORT.test(current) && !/consent\.google/.test(current)) break;
   }
+  if (SHORT.test(current)) {
+    // some servers answer the short link only when redirects are followed
+    const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+    if (res.url && !SHORT.test(res.url)) current = res.url;
+  }
   return current;
 }
 
@@ -21,16 +26,18 @@ function queryFrom(u) {
   const url = new URL(u);
   const q = url.searchParams.get('q') || url.searchParams.get('query') || url.searchParams.get('destination');
   if (q) return q;
-  const place = url.pathname.match(/\/place\/([^/]+)/);
+  const place = url.pathname.match(/\/(?:place|search)\/([^/@]+)/);
+  const dir = url.pathname.match(/\/dir\/[^/]*\/([^/@]+)/); // directions link: the destination
   const at = url.pathname.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   const pin = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/); // exact pin of a place
   if (pin) return `${pin[1]},${pin[2]}`;
   if (place) return decodeURIComponent(place[1].replace(/\+/g, ' '));
+  if (dir) return decodeURIComponent(dir[1].replace(/\+/g, ' '));
   if (at) return `${at[1]},${at[2]}`;
   return null;
 }
 
-async function normalizeMap(input) {
+async function normalizeMap(input, fallbackAddress) {
   let raw = String(input || '').trim();
   if (!raw) return { map_embed: '', map_directions: '' };
   const iframe = raw.match(/<iframe[^>]+src=["']([^"']+)["']/i);
@@ -49,6 +56,7 @@ async function normalizeMap(input) {
   }
   let q = null;
   try { q = queryFrom(url); } catch { q = null; }
+  if (!q && fallbackAddress) q = fallbackAddress; // link could not be read: show the showroom address instead
   if (!q) return { map_embed: '', map_directions: raw };
   const enc = encodeURIComponent(q);
   return {
@@ -57,4 +65,18 @@ async function normalizeMap(input) {
   };
 }
 
-module.exports = { normalizeMap };
+/** Make sure map_embed / map_directions match the current map link (rebuilds once after any change). */
+async function syncMap(db) {
+  const [rows] = await db.query("SELECT `key`, `value` FROM settings WHERE `key` IN ('map_embed_url', 'map_source', 'contact_address')");
+  const s = Object.fromEntries(rows.map((r) => [r.key, r.value || '']));
+  const link = s.map_embed_url || '';
+  if (link === (s.map_source || '') && link !== '') return false;
+  if (!link && !s.map_source) return false;
+  const m = link ? await normalizeMap(link, s.contact_address) : { map_embed: '', map_directions: '' };
+  for (const [k, v] of Object.entries({ ...m, map_source: link })) {
+    await db.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)', [k, v]);
+  }
+  return true;
+}
+
+module.exports = { normalizeMap, syncMap };

@@ -3,6 +3,7 @@ const router = require('express').Router();
 const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const { asyncH, httpError } = require('../utils');
+const { syncMap } = require('../maps');
 
 router.get('/downloads', asyncH(async (req, res) => {
   const params = [];
@@ -26,6 +27,7 @@ router.get('/attributes', asyncH(async (req, res) => {
 }));
 
 router.get('/settings', asyncH(async (req, res) => {
+  try { await syncMap(db); } catch (err) { console.error('map', err.message); } // picks up a changed map link however it was saved
   const [rows] = await db.query('SELECT `key`, `value` FROM settings');
   res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));
 }));
