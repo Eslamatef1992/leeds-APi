@@ -180,8 +180,20 @@ router.delete('/messages/:id', asyncH(async (req, res) => {
 }));
 
 // ---------- Settings ----------
-router.put('/settings', asyncH(async (req, res) => {
-  const entries = Object.entries(req.body || {}).filter(([k]) => /^[a-z0-9_]{1,80}$/.test(k));
+// The About page content (about_*) can only be changed by a super admin.
+const SUPER_KEYS = /^about_/;
+router.put('/settings', asyncH(async (req, res, next) => {
+  let entries = Object.entries(req.body || {}).filter(([k]) => /^[a-z0-9_]{1,80}$/.test(k));
+  if (entries.some(([k]) => SUPER_KEYS.test(k))) {
+    const [[a]] = await db.query('SELECT role FROM admins WHERE id = ?', [req.admin.id]);
+    if (!a || a.role !== 'super') {
+      // editors may still save the other settings; About keys are ignored unless unchanged
+      const [cur] = await db.query('SELECT `key`, `value` FROM settings WHERE `key` LIKE ?', ['about\\_%']);
+      const now = Object.fromEntries(cur.map((r) => [r.key, r.value]));
+      if (entries.some(([k, v]) => SUPER_KEYS.test(k) && String(v ?? '') !== String(now[k] ?? ''))) throw httpError(403, 'Only a super admin can edit the About page');
+      entries = entries.filter(([k]) => !SUPER_KEYS.test(k));
+    }
+  }
   for (const [k, v] of entries) {
     await db.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)',
       [k, v == null ? null : String(v)]);

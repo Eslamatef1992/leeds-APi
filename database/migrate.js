@@ -32,6 +32,10 @@ const mysql = require('mysql2/promise');
   const { familyOf } = require('../src/colors');
   const [noFam] = await conn.query('SELECT id, color FROM products WHERE color_family IS NULL AND color IS NOT NULL');
   for (const r of noFam) await conn.query('UPDATE products SET color_family = ? WHERE id = ?', [familyOf(r.color), r.id]);
+  // About page defaults (only when not set yet)
+  for (const [k, v] of Object.entries(require('../src/aboutDefaults'))) {
+    await conn.query('INSERT IGNORE INTO settings (`key`, `value`) VALUES (?, ?)', [k, v]);
+  }
   const added = await require('../src/attributes').seedFromProducts(conn);
   if (added) console.log(`Added ${added} dropdown values from existing products.`);
   console.log('Schema applied.');
