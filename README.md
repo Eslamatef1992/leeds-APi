@@ -9,7 +9,7 @@ cp .env.example .env        # fill in DB credentials, JWT_SECRET, first admin
 npm install
 npm run db:migrate          # creates tables (database/schema.sql)
 npm run db:seed             # loads the 29 products from the products list, default settings, first admin
-npm start                   # listens on 127.0.0.1:$PORT (default 4100)
+npm start                   # listens on 127.0.0.1:$PORT (default 4710)
 ```
 
 ## Endpoints

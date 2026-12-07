@@ -16,27 +16,29 @@ sudo systemctl is-active nginx apache2 httpd 2>/dev/null
 # Existing nginx sites: make sure none already uses our domains
 ls /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null
 sudo grep -R "leedskw" /etc/nginx/ 2>/dev/null || echo "no leedskw config yet - good"
-# Is port 4100 free? (no output = free)
-sudo ss -ltnp | grep ':4100 ' || echo "port 4100 free"
+# Is port 4710 free? (no output = free)
+sudo ss -ltnp | grep ':4710 ' || echo "port 4710 free"
 # Tools already installed?
 node -v; npm -v; pm2 -v; mysql --version; git --version; certbot --version
 # Existing PM2 apps (do not touch them)
 pm2 list
 ```
 
-- If **port 4100 is taken**, pick a free one (e.g. 4110) and use it in Step 3 (`PORT=`) and Step 5 (`proxy_pass`).
+- If **port 4710 is taken**, pick a free one (e.g. 4110) and use it in Step 3 (`PORT=`) and Step 5 (`proxy_pass`).
 - If nginx uses **`/etc/nginx/conf.d/`** instead of `sites-available/sites-enabled`, put the files from Step 5 in `conf.d/` with a `.conf` ending and skip the `ln -s` lines.
-- If **Node is older than 18** and other sites rely on it, tell me before upgrading; we can use `nvm` for Leeds only.
+- The API runs on the server's existing Node 18. The admin and website **builds** need Node 20+, so Step 1 puts a
+  private Node 22 in `/opt/node22`, used only for those build commands. The system Node and your other apps are not changed.
 
 ## Step 1. Install only what's missing
 
 ```bash
-# Node 20 (skip if node -v already shows v18+)
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt-get install -y nodejs
-# PM2 (skip if pm2 -v works)
-sudo npm i -g pm2
-# certbot for HTTPS (skip if installed)
-sudo apt-get install -y certbot python3-certbot-nginx
+# Private Node 22 for building the React apps only (does NOT replace the system node)
+cd /tmp && curl -fsSLO https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz
+sudo mkdir -p /opt/node22 && sudo tar -xJf node-v22.12.0-linux-x64.tar.xz -C /opt/node22 --strip-components=1
+/opt/node22/bin/node -v     # v22.12.0
+node -v                     # still v18 - unchanged
+# certbot nginx plugin (skip if already installed)
+dpkg -l python3-certbot-nginx >/dev/null 2>&1 || sudo apt-get install -y python3-certbot-nginx
 ```
 
 ## Step 2. New database and user (existing databases untouched)
@@ -65,7 +67,7 @@ cd /var/www/leeds/api
 cp .env.example .env
 sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=$DBPASS/" .env
 sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 48)/" .env
-nano .env     # set ADMIN_EMAIL and ADMIN_PASSWORD (your first admin login); change PORT if 4100 was taken
+nano .env     # set ADMIN_EMAIL and ADMIN_PASSWORD (your first admin login); change PORT if 4710 was taken
 ```
 
 ## Step 4. Start the API
@@ -77,18 +79,20 @@ npm run db:migrate
 npm run db:seed          # loads the 29 products + your admin account
 pm2 start ecosystem.config.cjs
 pm2 save                 # saves the list INCLUDING your other apps - nothing else changes
-curl -s http://127.0.0.1:4100/api/health   # expect {"ok":true,...}
+curl -s http://127.0.0.1:4710/api/health   # expect {"ok":true,...}
 ```
 If `pm2 startup` was never set up on this server, run `pm2 startup` once and copy the command it prints.
 
 ## Step 5. Build the admin and website
 
 ```bash
+export PATH=/opt/node22/bin:$PATH     # this terminal only
 cd /var/www/leeds/admin-src && echo "VITE_API_URL=https://back.leedskw.com" > .env.production && npm ci && npm run build
 rm -rf /var/www/leeds/admin && cp -r dist /var/www/leeds/admin
 
 cd /var/www/leeds/website-src && echo "VITE_API_URL=https://back.leedskw.com" > .env.production && npm ci && npm run build
 rm -rf /var/www/leeds/website && cp -r dist /var/www/leeds/website
+export PATH=$(echo $PATH | sed 's#/opt/node22/bin:##')   # back to the system node
 ```
 
 ## Step 6. Add three NEW nginx server blocks
@@ -128,6 +132,7 @@ certbot only edits the Leeds server blocks it finds for these names.
 
 ```bash
 cd /var/www/leeds/api && git pull && npm ci --omit=dev && npm run db:migrate && pm2 reload leeds-api
+export PATH=/opt/node22/bin:$PATH
 cd /var/www/leeds/admin-src && git pull && npm ci && npm run build && rm -rf ../admin && cp -r dist ../admin
 cd /var/www/leeds/website-src && git pull && npm ci && npm run build && rm -rf ../website && cp -r dist ../website
 ```
