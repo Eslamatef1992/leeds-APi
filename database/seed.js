@@ -22,6 +22,10 @@ const SETTINGS = {
   instagram_url: '',
   facebook_url: '',
   tiktok_url: '',
+  snapchat_url: '',
+  x_url: '',
+  youtube_url: '',
+  linkedin_url: '',
   map_embed_url: '',
 };
 
