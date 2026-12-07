@@ -1,5 +1,14 @@
-// Default About page cards (used until a super admin edits them)
+// Default About and Contact page texts (used until a super admin edits them)
 module.exports = {
+  contact_eyebrow: 'Contact', contact_eyebrow_ar: 'تواصل معنا',
+  contact_title: 'Let’s talk surfaces', contact_title_ar: 'لنتحدث عن الأسطح',
+  contact_lead: 'Ask for prices, samples or technical advice. We usually reply within one working day.',
+  contact_lead_ar: 'اسأل عن الأسعار أو العينات أو الاستشارات الفنية. نرد عادة خلال يوم عمل واحد.',
+  contact_label_phone: 'Phone', contact_label_phone_ar: 'الهاتف',
+  contact_label_whatsapp: 'WhatsApp', contact_label_whatsapp_ar: 'واتساب',
+  contact_label_email: 'Email', contact_label_email_ar: 'البريد الإلكتروني',
+  contact_label_showroom: 'Showroom', contact_label_showroom_ar: 'صالة العرض',
+  contact_label_hours: 'Opening hours', contact_label_hours_ar: 'ساعات العمل',
   about_eyebrow: 'About us', about_eyebrow_ar: 'من نحن',
   about_values: JSON.stringify([
   {
