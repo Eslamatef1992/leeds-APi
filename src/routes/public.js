@@ -16,6 +16,15 @@ router.get('/downloads', asyncH(async (req, res) => {
   res.json(rows);
 }));
 
+// Dropdown lists with English/Arabic labels (used by the website for names, order and swatches)
+router.get('/attributes', asyncH(async (req, res) => {
+  const [rows] = await db.query('SELECT type, value, label_en, label_ar, parent, hex, sort_order FROM attributes ORDER BY type, sort_order, value');
+  const out = {};
+  for (const r of rows) (out[r.type] = out[r.type] || []).push(r);
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json(out);
+}));
+
 router.get('/settings', asyncH(async (req, res) => {
   const [rows] = await db.query('SELECT `key`, `value` FROM settings');
   res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));

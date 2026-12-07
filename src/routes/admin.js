@@ -5,6 +5,15 @@ const db = require('../db');
 const upload = require('../middleware/upload');
 const { asyncH, httpError, productSlug } = require('../utils');
 const { familyOf } = require('../colors');
+const { requireSuper } = require('../middleware/auth');
+const { TYPES } = require('../attributes');
+
+/** Colour family for a shade: from the colour list first, then the built-in map. */
+async function familyFor(color) {
+  if (!color) return null;
+  const [[a]] = await db.query("SELECT parent FROM attributes WHERE type = 'color' AND value = ?", [color]);
+  return (a && a.parent) || familyOf(color);
+}
 
 const PRODUCT_FIELDS = ['code', 'model', 'size', 'color', 'color_family', 'finish', 'body_type', 'cut', 'effect', 'thickness',
   'roughness', 'faces', 'factory', 'reference_code', 'description', 'description_ar', 'cover_image', 'featured', 'status', 'sort_order'];
@@ -56,7 +65,7 @@ router.post('/products', asyncH(async (req, res) => {
   const data = pick(req.body || {}, PRODUCT_FIELDS);
   if (!data.code || !data.model) throw httpError(400, 'Code and model are required');
   data.slug = productSlug(data);
-  if (!data.color_family) data.color_family = familyOf(data.color);
+  if (!data.color_family) data.color_family = await familyFor(data.color);
   const [r] = await db.query('INSERT INTO products SET ?', [data]);
   res.status(201).json({ id: r.insertId, slug: data.slug });
 }));
@@ -66,7 +75,7 @@ router.put('/products/:id', asyncH(async (req, res) => {
   const [[current]] = await db.query('SELECT * FROM products WHERE id = ?', [req.params.id]);
   if (!current) throw httpError(404, 'Product not found');
   data.slug = productSlug({ ...current, ...data });
-  if (data.color_family === null || (data.color && !current.color_family && data.color_family === undefined)) data.color_family = familyOf(data.color || current.color);
+  if (data.color_family === null || (data.color && !current.color_family && data.color_family === undefined)) data.color_family = await familyFor(data.color || current.color);
   await db.query('UPDATE products SET ? WHERE id = ?', [data, req.params.id]);
   res.json({ ok: true, slug: data.slug });
 }));
@@ -179,19 +188,103 @@ router.put('/settings', asyncH(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- Dropdown lists (super admin) ----------
+router.get('/attributes', asyncH(async (req, res) => {
+  const [rows] = await db.query('SELECT * FROM attributes ORDER BY type, sort_order, value');
+  // how many products use each value
+  const usage = {};
+  for (const [type, col] of Object.entries(TYPES)) {
+    const [u] = await db.query(`SELECT \`${col}\` v, COUNT(*) n FROM products GROUP BY \`${col}\``);
+    usage[type] = Object.fromEntries(u.map((r) => [String(r.v), r.n]));
+  }
+  res.json(rows.map((r) => ({ ...r, products: (usage[r.type] || {})[r.value] || 0 })));
+}));
+
+const ATTR_FIELDS = ['type', 'value', 'label_en', 'label_ar', 'parent', 'hex', 'sort_order'];
+const cleanAttr = (body) => {
+  const d = pick(body || {}, ATTR_FIELDS);
+  if (d.value != null) d.value = String(d.value).trim();
+  if (d.sort_order != null) d.sort_order = Number(d.sort_order) || 0;
+  return d;
+};
+
+router.post('/attributes', requireSuper, asyncH(async (req, res) => {
+  const d = cleanAttr(req.body);
+  if (!TYPES[d.type]) throw httpError(400, 'Unknown list');
+  if (!d.value) throw httpError(400, 'Value is required');
+  if (d.sort_order == null) {
+    const [[m]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) + 10 AS n FROM attributes WHERE type = ?', [d.type]);
+    d.sort_order = m.n;
+  }
+  try {
+    const [r] = await db.query('INSERT INTO attributes SET ?', [d]);
+    res.status(201).json({ id: r.insertId });
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') throw httpError(409, 'This value already exists in the list');
+    throw e;
+  }
+}));
+
+router.put('/attributes/:id', requireSuper, asyncH(async (req, res) => {
+  const [[cur]] = await db.query('SELECT * FROM attributes WHERE id = ?', [req.params.id]);
+  if (!cur) throw httpError(404, 'Not found');
+  const d = cleanAttr(req.body); delete d.type;
+  if (d.value === '') throw httpError(400, 'Value is required');
+  try { await db.query('UPDATE attributes SET ? WHERE id = ?', [d, cur.id]); } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') throw httpError(409, 'This value already exists in the list');
+    throw e;
+  }
+  const col = TYPES[cur.type];
+  // renaming a value renames it on every product that uses it
+  if (d.value && d.value !== cur.value) {
+    await db.query(`UPDATE products SET \`${col}\` = ? WHERE \`${col}\` = ?`, [d.value, cur.value]);
+    if (cur.type === 'color_family') await db.query("UPDATE attributes SET parent = ? WHERE type = 'color' AND parent = ?", [d.value, cur.value]);
+    if (cur.type === 'size' || cur.type === 'color' || cur.type === 'model') {
+      const [ps] = await db.query(`SELECT * FROM products WHERE \`${col}\` = ?`, [d.value]);
+      for (const p of ps) await db.query('UPDATE products SET slug = ? WHERE id = ?', [productSlug(p), p.id]);
+    }
+  }
+  // moving a shade to another family moves its products too
+  if (cur.type === 'color' && d.parent !== undefined && d.parent !== cur.parent) {
+    await db.query('UPDATE products SET color_family = ? WHERE color = ?', [d.parent || null, d.value || cur.value]);
+  }
+  res.json({ ok: true });
+}));
+
+router.delete('/attributes/:id', requireSuper, asyncH(async (req, res) => {
+  const [[cur]] = await db.query('SELECT * FROM attributes WHERE id = ?', [req.params.id]);
+  if (!cur) return res.json({ ok: true });
+  const col = TYPES[cur.type];
+  const [[{ n }]] = await db.query(`SELECT COUNT(*) n FROM products WHERE \`${col}\` = ?`, [cur.value]);
+  if (n) throw httpError(409, `Used by ${n} product(s). Change those products first.`);
+  if (cur.type === 'color_family') {
+    const [[{ k }]] = await db.query("SELECT COUNT(*) k FROM attributes WHERE type = 'color' AND parent = ?", [cur.value]);
+    if (k) throw httpError(409, `${k} colour(s) belong to this family. Move them first.`);
+  }
+  await db.query('DELETE FROM attributes WHERE id = ?', [cur.id]);
+  res.json({ ok: true });
+}));
+
 // ---------- Admin users ----------
-router.get('/admins', asyncH(async (req, res) => {
-  const [rows] = await db.query('SELECT id, name, email, created_at FROM admins ORDER BY id');
+router.get('/admins', requireSuper, asyncH(async (req, res) => {
+  const [rows] = await db.query('SELECT id, name, email, role, created_at FROM admins ORDER BY id');
   res.json(rows);
 }));
-router.post('/admins', asyncH(async (req, res) => {
+router.post('/admins', requireSuper, asyncH(async (req, res) => {
   const { name, email, password } = req.body || {};
+  const role = (req.body || {}).role === 'super' ? 'super' : 'editor';
   if (!name || !email || !password || password.length < 8) throw httpError(400, 'Name, email and an 8+ character password are required');
-  const [r] = await db.query('INSERT INTO admins (name, email, password_hash) VALUES (?,?,?)',
-    [name, email, await bcrypt.hash(password, 12)]);
+  const [r] = await db.query('INSERT INTO admins (name, email, password_hash, role) VALUES (?,?,?,?)',
+    [name, email, await bcrypt.hash(password, 12), role]);
   res.status(201).json({ id: r.insertId });
 }));
-router.delete('/admins/:id', asyncH(async (req, res) => {
+router.put('/admins/:id/role', requireSuper, asyncH(async (req, res) => {
+  if (Number(req.params.id) === req.admin.id) throw httpError(400, 'You cannot change your own role');
+  const role = (req.body || {}).role === 'super' ? 'super' : 'editor';
+  await db.query('UPDATE admins SET role = ? WHERE id = ?', [role, req.params.id]);
+  res.json({ ok: true });
+}));
+router.delete('/admins/:id', requireSuper, asyncH(async (req, res) => {
   if (Number(req.params.id) === req.admin.id) throw httpError(400, 'You cannot delete your own account');
   await db.query('DELETE FROM admins WHERE id = ?', [req.params.id]);
   res.json({ ok: true });

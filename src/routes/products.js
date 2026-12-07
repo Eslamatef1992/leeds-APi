@@ -67,17 +67,23 @@ router.get('/filters', asyncH(async (req, res) => {
   const out = {};
   for (const f of FILTERS) {
     const [rows] = await db.query(
-      `SELECT ${f} AS value, COUNT(*) AS count FROM products p
-       WHERE p.status='published' AND ${f} IS NOT NULL AND ${f} <> ''
-       GROUP BY ${f} ORDER BY ${f}`
+      `SELECT p.${f} AS value, COUNT(*) AS count, MIN(COALESCE(a.sort_order, 99999)) AS o FROM products p
+       LEFT JOIN attributes a ON a.type = ? AND a.value = p.${f}
+       WHERE p.status='published' AND p.${f} IS NOT NULL AND p.${f} <> ''
+       GROUP BY p.${f} ORDER BY o, p.${f}`, [f]
     );
+    rows.forEach((r) => delete r.o);
     out[f] = rows;
   }
   // Colour families with their shades
   const [fam] = await db.query(
-    `SELECT COALESCE(color_family, color) family, color, COUNT(*) count FROM products p
-     WHERE p.status='published' AND color IS NOT NULL AND color <> ''
-     GROUP BY family, color ORDER BY family, color`);
+    `SELECT COALESCE(p.color_family, p.color) family, p.color, COUNT(*) count,
+       MIN(COALESCE(af.sort_order, 99999)) fo, MIN(COALESCE(ac.sort_order, 99999)) co
+     FROM products p
+     LEFT JOIN attributes af ON af.type = 'color_family' AND af.value = COALESCE(p.color_family, p.color)
+     LEFT JOIN attributes ac ON ac.type = 'color' AND ac.value = p.color
+     WHERE p.status='published' AND p.color IS NOT NULL AND p.color <> ''
+     GROUP BY family, p.color ORDER BY fo, family, co, p.color`);
   const groups = {};
   for (const r of fam) {
     groups[r.family] = groups[r.family] || { value: r.family, count: 0, shades: [] };

@@ -57,10 +57,12 @@ const SETTINGS = {
   if (ADMIN_EMAIL && ADMIN_PASSWORD) {
     const [[exists]] = await db.query('SELECT id FROM admins WHERE email = ?', [ADMIN_EMAIL]);
     if (!exists) {
-      await db.query('INSERT INTO admins (name, email, password_hash) VALUES (?,?,?)',
+      await db.query("INSERT INTO admins (name, email, password_hash, role) VALUES (?,?,?,'super')",
         [ADMIN_NAME || 'Admin', ADMIN_EMAIL, await bcrypt.hash(ADMIN_PASSWORD, 12)]);
       console.log(`Admin created: ${ADMIN_EMAIL}`);
     }
   }
+  const added = await require('../src/attributes').seedFromProducts(db);
+  if (added) console.log(`Added ${added} dropdown values.`);
   await db.end();
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS admins (
   name VARCHAR(120) NOT NULL,
   email VARCHAR(190) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'editor',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -79,4 +80,18 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS settings (
   `key` VARCHAR(80) PRIMARY KEY,
   `value` TEXT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Dropdown lists managed by super admins (sizes, colours, finishes…). Products store the `value`.
+CREATE TABLE IF NOT EXISTS attributes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type VARCHAR(30) NOT NULL,
+  value VARCHAR(100) NOT NULL,
+  label_en VARCHAR(120) NULL,
+  label_ar VARCHAR(120) NULL,
+  parent VARCHAR(100) NULL,
+  hex VARCHAR(9) NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  UNIQUE KEY uniq_type_value (type, value),
+  KEY idx_type (type, sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
