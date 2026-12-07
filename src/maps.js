@@ -69,15 +69,17 @@ async function normalizeMap(input, fallbackAddress) {
 
 /** Make sure map_embed / map_directions match the current map link (rebuilds once after any change). */
 async function syncMap(db) {
-  const [rows] = await db.query("SELECT `key`, `value` FROM settings WHERE `key` IN ('map_embed_url', 'map_source', 'contact_address')");
+  const [rows] = await db.query("SELECT `key`, `value` FROM settings WHERE `key` IN ('map_embed_url', 'map_source', 'contact_address', 'map_resolved', 'map_tried_at')");
   const s = Object.fromEntries(rows.map((r) => [r.key, r.value || '']));
   const link = (s.map_embed_url || '').trim();
   const address = (s.contact_address || '').trim();
   // The map link wins; with no link, the showroom address is placed on the map.
   const source = link || (address ? `address:${address}` : '');
-  if (source === (s.map_source || '')) return false;
+  // A share link that could not be opened last time is retried at most every 10 minutes
+  const failed = /^error/.test(s.map_resolved || '') && Date.now() - Number(s.map_tried_at || 0) > 10 * 60 * 1000;
+  if (source === (s.map_source || '') && !failed) return false;
   const m = link ? await normalizeMap(link, address) : address ? await normalizeMap(address.replace(/\s*\n\s*/g, ', ')) : { map_embed: '', map_directions: '' };
-  for (const [k, v] of Object.entries({ ...m, map_source: source })) {
+  for (const [k, v] of Object.entries({ map_resolved: '', ...m, map_source: source, map_tried_at: String(Date.now()) })) {
     await db.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)', [k, v]);
   }
   return true;

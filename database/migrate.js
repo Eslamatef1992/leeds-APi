@@ -38,6 +38,13 @@ const mysql = require('mysql2/promise');
   for (const [k, v] of Object.entries(require('../src/aboutDefaults'))) {
     await conn.query('INSERT IGNORE INTO settings (`key`, `value`) VALUES (?, ?)', [k, v]);
   }
+  // One-time: the showroom location the owner sent (2026-12-07). Applied once; later changes in the admin win.
+  const [[seeded]] = await conn.query("SELECT 1 FROM settings WHERE `key` = 'map_showroom_set_1'");
+  if (!seeded) {
+    await conn.query("INSERT INTO settings (`key`, `value`) VALUES ('map_embed_url', 'https://maps.app.goo.gl/dpxpfykoyLVwcWv27') ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)");
+    await conn.query("INSERT INTO settings (`key`, `value`) VALUES ('map_showroom_set_1', '1')");
+    console.log('Showroom map location set.');
+  }
   // Build the embeddable map from the saved Google Maps link
   if (await require('../src/maps').syncMap(conn)) console.log('Google Maps link converted for the website.');
   const added = await require('../src/attributes').seedFromProducts(conn);
